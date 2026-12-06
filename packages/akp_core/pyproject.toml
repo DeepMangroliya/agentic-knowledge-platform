@@ -1,7 +1,7 @@
 [project]
 name = "akp-core"
 version = "0.1.0"
-description = "AKP core package goes as a deployment"
+description = "Shared kernel library: settings, IDs, errors, logging, telemetry."
 readme = "README.md"
 authors = [
     { name = "Deep Mangroliya" }

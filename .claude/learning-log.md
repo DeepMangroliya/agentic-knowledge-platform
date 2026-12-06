@@ -79,6 +79,28 @@ pre-commit isolated vs local mypy hook trade-off (Step 11).
   5. `hello()` is still in `__init__.py`.
   6. The package README is empty.
   Minor: `readme` in the root `[project]` (ask why); branch-name typo. Asked the §3.3 self-check questions and whether the Step 5.4 negative test was done.
+- 2026-12-06, checkpoint A re-check (ea060f0): all 6 config issues fixed and verified; branch renamed to `p1.1-dev-environment`.
+  Remaining: the package description "AKP core package goes as a deployment" is conceptually wrong (it's a library; deployables live in services/).
+  Root `readme` kept with no reason given. **Self-check answers and Step 5.4 negative-test answer still missing (asked 5+ times).**
+  Config side of checkpoint A: PASSED. Learning side: open.
+- 2026-12-06, self-check answers:
+  - Q1 partial: right that it conflicts with the system Python. Misconception: "installing with brew is better". The real answer is per-project venvs.
+  - Q2 mostly right, but mixed in the overlap mechanism. The real guard is a committed `uv.lock` + `uv sync --locked`.
+  - Q3 **misconception**: equates distribution with deployable (the same error as the akp-core description). Asked to restate.
+  - Q4 good on the type checker (str + int). The linter answer was vague ("import errors"); better: unused imports, bare except, B006.
+  - Q5: didn't do the negative test ("you tell me"). Asked them to run it (1 min). Verified in scratch:
+    after the rename, `uv sync` succeeds (no rebuild) and the import fails with ModuleNotFoundError.
+  Checkpoint A: closes once Q3 is restated, the negative test is run, and the description is fixed.
+- 2026-12-06: the negative test was run (ModuleNotFoundError, then restored OK).
+  Q3 restated: "akp_core is an import package, akp-core is a distribution package". Correct, and the deployable confusion is gone,
+  but it gives labels only. Asked where each name is used.
+  Still open: one sentence on what the rename test proves; the description fix (still says "goes as a deployment", not committed).
+- 2026-12-06: the rename-test answer gave only the symptom ("raises module not found error"). After two hints I explained the meaning,
+  using `.venv/.../akp_core.pth` (it contains the src path). Explained, **not demonstrated**: re-ask in the checkpoint B / mock interview.
+  Description still not fixed.
+- 2026-12-06: description fixed in the file ("Shared kernel library: …") but **not committed yet**. Explained library vs deployable vs
+  distribution, and depend/install/import/call. Found that `uv run` auto-syncs after a pyproject change, so I fixed guide Step 6.3
+  to use `--no-sync` for the stale-metadata negative test. Checkpoint A closes when the description commit lands.
 
 ## Environment facts
 
