@@ -69,6 +69,16 @@ pre-commit isolated vs local mypy hook trade-off (Step 11).
   - `uv init --lib` writes the git author's email into `authors` (privacy)
   - `pyvenv.cfg` shows `version_info = 3.12`, not the patch version
   - added `make validate-contracts` (openapi-spec-validator + check-jsonschema; both pass on the current files).
+- 2026-12-06, **checkpoint A: NOT passed yet** (commits f85a6a4, 8f2123f). Working: uv-managed 3.12.16 venv, lock in sync,
+  editable `akp-core` import, metadata 0.1.0, dev group + `tool.uv.sources`, email removed from authors, good commit messages.
+  To fix:
+  1. `package = false` is in `[project]`, not `[tool.uv]`, so it has no effect (`tomllib` shows `tool.uv.package` = None).
+  2. `members` holds the single string "packages/*, services/*", which matches nothing. uv then appended "packages/akp_core" explicitly.
+  3. The package's `requires-python` is still ">=3.12" (should match the root).
+  4. The placeholder description is unchanged.
+  5. `hello()` is still in `__init__.py`.
+  6. The package README is empty.
+  Minor: `readme` in the root `[project]` (ask why); branch-name typo. Asked the §3.3 self-check questions and whether the Step 5.4 negative test was done.
 
 ## Environment facts
 

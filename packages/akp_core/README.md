@@ -1,0 +1,1 @@
+Shared kernel: settings, IDs, errors, logging, telemetry.
