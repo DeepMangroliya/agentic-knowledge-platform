@@ -1,0 +1,26 @@
+#Docs
+docs/guides
+
+#Python and Tool Caches
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+#build outputs
+dist/
+build/
+*.egg-info/
+
+#ENVs
+.env*
+!.env.example
+
+# Virtual enviornments
+.venv/
+
+# Coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml

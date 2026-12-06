@@ -9,7 +9,7 @@ or completed, a decision is made, or the user demonstrates a concept.
 |---|---|---|---|---|
 | Design | §1–12 system design package | `docs/design/`, `docs/adr/` | Done (Cowork session) | — |
 | Phase 1: Foundation | Decomposed into 16 pipelines (Parts A/B/C) | `docs/guides/phase-1/00-phase-1-overview.md` | In progress | — |
-| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Step 1 done; Step 2 done with issues (review 2026-12-06) | — |
+| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Steps 1, 3 done; Step 2 issues still open (re-review 2026-12-06) | — |
 | Phase 1 | 1.2 Application structure and configuration | not written yet | Pending | — |
 
 ## Current focus
@@ -39,6 +39,24 @@ pre-commit isolated vs local mypy hook trade-off (Step 11).
     5. No coverage output entries.
     6. `docs/guides` is ignored. Asked the user whether that's intentional; the README links to it.
   - Step 3 note: Homebrew 3.12.11 exists. Recommend a uv-managed 3.12 so `brew upgrade` can't break the venv.
+- 2026-12-06, re-review before Step 4:
+  - Step 3 done: branch `p1.1-dev-enviornment` (typo); `.python-version` = 3.12; commit `build: pin Python 3.12`.
+  - Still open from Step 2: issue 1 (global ignore), 2 (.venv), 4 (.env patterns), 5 (coverage), 6 (docs/guides, no answer yet).
+  - Issue 3 got worse: the typo was fixed, but `.env.example` is now explicitly ignored (the opposite of the intent).
+  - `uv python find` resolves to Homebrew 3.12.11; the advice to install a uv-managed 3.12 wasn't followed.
+  - Self-check §3.3 answers still not given.
+  - Advised fixing these before Step 4.
+- 2026-12-06, follow-up:
+  - The user confirmed `docs/guides` is ignored on purpose (issue 6 closed). The README link to the guides will break on GitHub.
+  - The user created `.venv` by hand, based on Homebrew 3.12.11. It's ignored only by uv's inner `.venv/.gitignore`; the root `.gitignore` still has no `.venv/`.
+  - The user asked for explicit solutions to issues 1, 4 and 5. Given in prose; they type the lines.
+  - Told them: install a uv-managed 3.12, delete `.venv`, and let `uv sync` in Step 4 recreate it.
+- 2026-12-06, third check:
+  - Fixed: global ignore (the `.gitignore` line removed); `.venv/`; `.env*` + `!.env.example` (order correct); all 4 coverage entries.
+    All `check-ignore` results are correct. uv-managed 3.12.16 installed.
+  - Left to do: commit `.gitignore` (untracked); delete `.venv` (still Homebrew 3.12.11); add a trailing newline after `coverage.xml`;
+    branch-name typo; self-check §3.3 answers.
+  - `.DS_Store` is now only in the global ignore. That's a defensible choice (personal noise stays global).
 
 ## Environment facts
 
