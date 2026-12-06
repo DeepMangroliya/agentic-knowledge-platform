@@ -47,6 +47,18 @@ The user figures out and writes *how*.
 - Claude's own artefacts are allowed: design docs, ADRs, diagrams, implementation guides, review notes, and
   this file and the learning log. Application code, tests, config files, Dockerfiles, IaC and scripts are the user's.
 
+### 2.1 Level of detail in guides (user request, 2026-12-06)
+
+The user wants **detailed, explicit steps** so they learn faster. They don't want "go find the setting" scavenger hunts.
+
+- **Commands:** give the exact shell commands to run, and say what each flag does.
+- **Configuration** (`pyproject.toml`, `.pre-commit-config.yaml`, CI YAML, Makefile, `.gitignore`): name the exact sections, keys and values
+  in tables or prose, with why each one exists. The user types the file themselves. No ready-made file blocks to copy whole.
+- **Application code** (Python): still **no code**. Give explicit names (module, class, function, parameters, return types), and walk through
+  the logic as numbered plain-English steps, edge cases included. The user writes the Python.
+- **Still teach:** keep a "why" for every instruction, a "read more" link, the negative tests, and the review checkpoints.
+  Speed comes from removing guesswork, not from removing understanding.
+
 ---
 
 ## 3. Claude's role

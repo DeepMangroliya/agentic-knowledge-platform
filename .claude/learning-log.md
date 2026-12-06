@@ -9,7 +9,7 @@ or completed, a decision is made, or the user demonstrates a concept.
 |---|---|---|---|---|
 | Design | §1–12 system design package | `docs/design/`, `docs/adr/` | Done (Cowork session) | — |
 | Phase 1: Foundation | Decomposed into 16 pipelines (Parts A/B/C) | `docs/guides/phase-1/00-phase-1-overview.md` | In progress | — |
-| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Steps 1, 3 done; Step 2 issues still open (re-review 2026-12-06) | — |
+| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Steps 1–3 done (2026-12-06); starting Step 4 | — |
 | Phase 1 | 1.2 Application structure and configuration | not written yet | Pending | — |
 
 ## Current focus
@@ -57,6 +57,18 @@ pre-commit isolated vs local mypy hook trade-off (Step 11).
   - Left to do: commit `.gitignore` (untracked); delete `.venv` (still Homebrew 3.12.11); add a trailing newline after `coverage.xml`;
     branch-name typo; self-check §3.3 answers.
   - `.DS_Store` is now only in the global ignore. That's a defensible choice (personal noise stays global).
+- 2026-12-06, Step 2 closed: commit 8d8054a `chore: add repository gitignore`; trailing newline fixed; `.venv` deleted.
+  The learning log was bundled into the same commit, although I advised one change per commit (minor).
+  The user went to Step 4 without the §3.3 self-check answers (asked 4 times). Ask those questions at Review checkpoint A instead.
+- 2026-12-06: the user asked for detailed steps instead of "figure it out yourself" (now `purpose.md` §2.1).
+  Rewrote 1.1 Steps 4–14 with exact commands and settings, all checked in a scratch workspace on uv 0.13.13,
+  pytest 9.2 (native `[tool.pytest]`, `strict = true`), ruff 0.17.6, mypy 2.4, pre-commit-hooks v6.0.0,
+  setup-uv v10, checkout v7. Findings worth remembering:
+  - tests need `__init__.py` files, or mypy errors on duplicate module names
+  - mypy `files` must not include `services` until that folder exists
+  - `uv init --lib` writes the git author's email into `authors` (privacy)
+  - `pyvenv.cfg` shows `version_info = 3.12`, not the patch version
+  - added `make validate-contracts` (openapi-spec-validator + check-jsonschema; both pass on the current files).
 
 ## Environment facts
 
