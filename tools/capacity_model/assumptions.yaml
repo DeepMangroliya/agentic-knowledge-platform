@@ -1,0 +1,97 @@
+# Capacity & cost model inputs.
+# Every number here is an ASSUMPTION or a LIST PRICE. Workload assumptions must be replaced
+# with measured values as the scale ladder (100K -> 1M -> 10M -> 100M) produces them.
+# Prices: AWS us-east-1 / Anthropic list prices as researched 2026-12-05. Verify before quoting.
+
+scenario: base
+
+workload:
+  corpus_docs: 100_000_000
+  shared_corpus_fraction: 0.6        # licensed/public content (case law, statutes, filings) shared via entitlements
+  avg_pages_per_doc: 12
+  avg_tokens_per_page: 500
+  ocr_fraction: 0.20                 # share of pages that are scanned images
+  table_page_fraction: 0.10          # share of pages that need table extraction
+  daily_ingest_events: 1_000_000     # new + updated documents per day (base case)
+  peak_to_avg_ingest: 3.0
+  noop_update_fraction: 0.30         # updates whose content hash is unchanged (metadata-only or duplicate)
+  changed_chunk_fraction_on_update: 0.25  # of a changed doc, share of chunks that actually change
+  update_fraction: 0.5               # of daily events, share that are updates vs brand-new docs
+
+chunking:
+  child_chunk_tokens: 512
+  overlap_tokens: 64
+  embedding_dims: 1024
+  parent_sections_per_doc: 4         # parent (section) units stored for context expansion, not embedded
+
+users:
+  peak_concurrent_sessions: 5000
+  seconds_between_requests_per_active_session: 180
+  avg_to_peak_ratio: 0.5
+  business_hours_per_day: 10
+  business_days_per_month: 22
+  quick_answer_share: 0.80           # remainder are multi-step research workflows
+
+retrieval:
+  queries_per_quick_answer: 3        # multi-query rewrites
+  queries_per_research_workflow: 25
+  rerank_candidates: 100
+
+llm:
+  # tokens per request type (measured later via OpenTelemetry GenAI spans)
+  quick:
+    small_model_in: 2000             # rewrite/classify on Haiku-class
+    small_model_out: 300
+    large_model_in: 12000            # synthesis on Sonnet-class
+    large_model_out: 800
+    cached_input_share: 0.30         # system prompt + tool schemas hit the prompt cache
+  research:
+    small_model_in: 60000
+    small_model_out: 6000
+    large_model_in: 150000
+    large_model_out: 8000
+    cached_input_share: 0.45
+
+opensearch:
+  replicas: 1                        # 1 primary + 1 replica, spread over 3 AZs
+  text_bytes_per_token: 4.2
+  inverted_index_overhead: 0.8       # inverted index + doc values as a fraction of source text
+  metadata_bytes_per_chunk: 600
+  vector_mode: on_disk_binary        # Faiss HNSW, 32x binary quantization in memory, fp32 on disk for rescoring
+  hnsw_m: 16
+  knn_memory_fraction_of_node_ram: 0.40
+  node_ram_gb: 128                   # r7g.4xlarge.search
+  node_usable_disk_tb: 3.0           # gp3 per node, keep <= 75% full
+  min_data_nodes: 6
+
+prices:  # USD
+  opensearch_r7g_4xlarge_hr: 1.34    # estimate: 2x r7g.2xlarge (~0.67/hr); verify in AWS Pricing Calculator
+  opensearch_master_m7g_large_hr: 0.14   # estimate; 3 dedicated masters
+  gp3_gb_month: 0.08
+  msk_m7g_large_hr: 0.204            # aws.amazon.com/msk/pricing
+  msk_storage_gb_month: 0.10
+  aurora_r7g_2xlarge_month: 807      # Aurora PostgreSQL us-east-1 on-demand
+  s3_standard_gb_month: 0.023
+  s3_ia_gb_month: 0.0125
+  eks_cluster_hr: 0.10
+  textract_detect_first_1m_page: 0.0015
+  textract_detect_after_1m_page: 0.0006
+  textract_tables_first_1m_page: 0.015
+  textract_tables_after_1m_page: 0.010
+  embed_titan_v2_per_m_tokens: 0.02
+  embed_cohere_v4_per_m_tokens: 0.12
+  rerank_cohere_35_per_1k_queries: 2.00   # up to 100 docs per query
+  gpu_g6_xlarge_hr: 0.8048           # 1x NVIDIA L4, on-demand
+  claude_sonnet_55_in_per_m: 2.00
+  claude_sonnet_55_out_per_m: 10.00
+  claude_sonnet_55_cache_read_per_m: 0.10
+  claude_haiku_55_in_per_m: 0.10     # prompts <= 100K tokens
+  claude_haiku_55_out_per_m: 0.50
+  bedrock_regional_premium: 0.10     # regional (in-region) endpoints vs global routing
+  general_compute_vcpu_hr: 0.034     # m7g on-demand per vCPU-hour, approx
+
+compute:
+  api_vcpu: 64
+  ingestion_cpu_vcpu_per_doc_per_s: 2.0   # parse + chunk + enrich CPU seconds per doc (measure!)
+  agent_worker_vcpu: 96
+  self_hosted_rerank_queries_per_gpu_s: 25   # 100 pairs x 512 tokens per query on one L4 (bge-reranker-v2-m3 class; benchmark)

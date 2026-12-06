@@ -1,0 +1,270 @@
+{
+  "index_patterns": [
+    "shared-*-v1",
+    "chunks-tenant-pool-v1",
+    "chunks-t-*-v1",
+    "chunks-history-v1"
+  ],
+  "template": {
+    "settings": {
+      "index": {
+        "knn": true,
+        "knn.algo_param.ef_search": 100,
+        "number_of_replicas": 1,
+        "refresh_interval": "1s",
+        "max_result_window": 1000,
+        "mapping.total_fields.limit": 500
+      },
+      "analysis": {
+        "char_filter": {
+          "legal_citation_protect": {
+            "type": "pattern_replace",
+            "pattern": "(\\d+)\\(([a-z0-9]{1,3})\\)",
+            "replacement": "$1_$2_"
+          },
+          "section_symbol": {
+            "type": "mapping",
+            "mappings": [
+              "§ => section_sym ",
+              "¶ => para_sym "
+            ]
+          }
+        },
+        "filter": {
+          "english_possessive": {
+            "type": "stemmer",
+            "language": "possessive_english"
+          },
+          "english_light": {
+            "type": "stemmer",
+            "language": "light_english"
+          },
+          "legal_synonyms": {
+            "type": "synonym_graph",
+            "synonyms_path": "analyzers/legal_synonyms.txt",
+            "updateable": true
+          }
+        },
+        "analyzer": {
+          "legal_index": {
+            "type": "custom",
+            "char_filter": [
+              "section_symbol",
+              "legal_citation_protect"
+            ],
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "english_possessive",
+              "english_light"
+            ]
+          },
+          "legal_search": {
+            "type": "custom",
+            "char_filter": [
+              "section_symbol",
+              "legal_citation_protect"
+            ],
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "english_possessive",
+              "legal_synonyms",
+              "english_light"
+            ]
+          },
+          "legal_exact": {
+            "type": "custom",
+            "char_filter": [
+              "section_symbol",
+              "legal_citation_protect"
+            ],
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase"
+            ]
+          }
+        }
+      }
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "_source": {
+        "excludes": [
+          "embedding"
+        ]
+      },
+      "_routing": {
+        "required": false
+      },
+      "properties": {
+        "chunk_id": {
+          "type": "keyword"
+        },
+        "tenant_id": {
+          "type": "keyword"
+        },
+        "corpus": {
+          "type": "keyword"
+        },
+        "collection": {
+          "type": "keyword"
+        },
+        "document_id": {
+          "type": "keyword"
+        },
+        "document_version_id": {
+          "type": "keyword"
+        },
+        "version_seq": {
+          "type": "integer"
+        },
+        "chunk_ordinal": {
+          "type": "integer"
+        },
+        "chunk_kind": {
+          "type": "keyword"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "acl_principals": {
+          "type": "keyword"
+        },
+        "acl_deny_principals": {
+          "type": "keyword"
+        },
+        "entitlement_keys": {
+          "type": "keyword"
+        },
+        "classification": {
+          "type": "keyword"
+        },
+        "title": {
+          "type": "text",
+          "analyzer": "legal_index",
+          "search_analyzer": "legal_search",
+          "fields": {
+            "raw": {
+              "type": "keyword",
+              "ignore_above": 512
+            }
+          }
+        },
+        "section_path": {
+          "type": "text",
+          "analyzer": "legal_index",
+          "search_analyzer": "legal_search",
+          "fields": {
+            "raw": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "text": {
+          "type": "text",
+          "analyzer": "legal_index",
+          "search_analyzer": "legal_search",
+          "fields": {
+            "exact": {
+              "type": "text",
+              "analyzer": "legal_exact"
+            }
+          }
+        },
+        "defined_terms": {
+          "type": "text",
+          "analyzer": "legal_exact"
+        },
+        "doc_type": {
+          "type": "keyword"
+        },
+        "jurisdiction": {
+          "type": "keyword"
+        },
+        "court": {
+          "type": "keyword"
+        },
+        "matter_id": {
+          "type": "keyword"
+        },
+        "doc_date": {
+          "type": "date"
+        },
+        "effective_from": {
+          "type": "date"
+        },
+        "effective_to": {
+          "type": "date"
+        },
+        "valid_from": {
+          "type": "date"
+        },
+        "valid_to": {
+          "type": "date"
+        },
+        "entity_ids": {
+          "type": "keyword"
+        },
+        "citation_ids": {
+          "type": "keyword"
+        },
+        "near_duplicate_group": {
+          "type": "keyword"
+        },
+        "page_start": {
+          "type": "integer",
+          "index": false
+        },
+        "page_end": {
+          "type": "integer",
+          "index": false
+        },
+        "char_start": {
+          "type": "integer",
+          "index": false
+        },
+        "char_end": {
+          "type": "integer",
+          "index": false
+        },
+        "content_sha256": {
+          "type": "keyword"
+        },
+        "parent_text_ref": {
+          "type": "keyword",
+          "index": false
+        },
+        "embedding_model": {
+          "type": "keyword"
+        },
+        "pipeline_version": {
+          "type": "keyword"
+        },
+        "embedding": {
+          "type": "knn_vector",
+          "dimension": 1024,
+          "data_type": "float",
+          "space_type": "cosinesimil",
+          "mode": "on_disk",
+          "compression_level": "32x",
+          "method": {
+            "name": "hnsw",
+            "engine": "faiss",
+            "parameters": {
+              "m": 16,
+              "ef_construction": 128
+            }
+          }
+        }
+      }
+    }
+  },
+  "priority": 100,
+  "_meta": {
+    "description": "Chunk indexes for shared-*, tenant pool, dedicated tenant and history indexes. Primary shard count is set per index from the capacity model (30-50 GB per primary). Zone awareness is a domain-level setting (3-AZ with standby).",
+    "owner": "retrieval",
+    "version": 1
+  }
+}

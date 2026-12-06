@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://akp.example/schemas/events/pipeline-events.v1.json",
+  "title": "Ingestion pipeline events (v1)",
+  "description": "Claim-check events: payloads live in S3, events carry pointers. Compatibility rule: consumers accept N and N-1; producers may only add optional fields within a major version.",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/DocReceived" },
+    { "$ref": "#/$defs/DocNormalized" },
+    { "$ref": "#/$defs/DocParsed" },
+    { "$ref": "#/$defs/DocChunked" },
+    { "$ref": "#/$defs/DocEmbedded" },
+    { "$ref": "#/$defs/DocIndexed" },
+    { "$ref": "#/$defs/DocDeleted" },
+    { "$ref": "#/$defs/AclChanged" }
+  ],
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "s3uri": { "type": "string", "pattern": "^s3://[a-z0-9.\\-]{3,63}/.+" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+
+    "Envelope": {
+      "type": "object",
+      "required": ["event_id", "event_type", "schema_version", "occurred_at", "tenant_id", "document_id", "lane", "producer", "trace_context"],
+      "properties": {
+        "event_id": { "$ref": "#/$defs/uuid", "description": "UUIDv7 for new events; UUIDv5(input event_id, stage) for stage outputs" },
+        "event_type": { "type": "string" },
+        "schema_version": { "type": "integer", "const": 1 },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "tenant_id": { "$ref": "#/$defs/uuid" },
+        "document_id": { "$ref": "#/$defs/uuid" },
+        "document_version_id": { "$ref": "#/$defs/uuid" },
+        "lane": { "enum": ["interactive", "bulk"] },
+        "producer": { "type": "object", "required": ["service", "pipeline_version"],
+          "properties": { "service": { "type": "string" }, "pipeline_version": { "type": "string" } } },
+        "causation_id": { "$ref": "#/$defs/uuid", "description": "event_id of the input event" },
+        "trace_context": { "type": "object", "required": ["traceparent"],
+          "properties": { "traceparent": { "type": "string" }, "tracestate": { "type": "string" } } }
+      }
+    },
+
+    "DocReceived": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.received" },
+          "raw_uri": { "$ref": "#/$defs/s3uri" },
+          "source": { "type": "object", "required": ["system", "ref"],
+            "properties": { "system": { "type": "string" }, "ref": { "type": "string" }, "batch_id": { "$ref": "#/$defs/uuid" } } },
+          "declared": { "type": "object", "description": "Client-declared metadata (title, doc_type, matter_id, ...)" },
+          "acl_snapshot_uri": { "$ref": "#/$defs/s3uri" }
+        },
+        "required": ["raw_uri", "source"] }]
+    },
+
+    "DocNormalized": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.normalized" },
+          "decision": { "enum": ["new", "new_version", "noop", "duplicate_of"] },
+          "version_seq": { "type": "integer", "minimum": 1 },
+          "content_sha256": { "$ref": "#/$defs/sha256" },
+          "mime_type": { "type": "string" },
+          "byte_size": { "type": "integer", "minimum": 0 },
+          "duplicate_of_version_id": { "$ref": "#/$defs/uuid" },
+          "previous_version_id": { "$ref": "#/$defs/uuid" }
+        },
+        "required": ["decision", "version_seq", "content_sha256", "mime_type", "document_version_id"] }]
+    },
+
+    "DocParsed": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.parsed" },
+          "parsed_uri": { "$ref": "#/$defs/s3uri" },
+          "page_count": { "type": "integer", "minimum": 0 },
+          "pages_ocr": { "type": "integer", "minimum": 0 },
+          "pages_changed": { "type": "integer", "minimum": 0 },
+          "min_ocr_confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "required": ["parsed_uri", "page_count", "document_version_id"] }]
+    },
+
+    "DocChunked": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.chunked" },
+          "chunks_uri": { "$ref": "#/$defs/s3uri" },
+          "chunk_count": { "type": "integer", "minimum": 0 },
+          "changed_chunk_count": { "type": "integer", "minimum": 0 },
+          "chunker_version": { "type": "string" }
+        },
+        "required": ["chunks_uri", "chunk_count", "document_version_id"] }]
+    },
+
+    "DocEmbedded": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.embedded" },
+          "embeddings_uri": { "$ref": "#/$defs/s3uri" },
+          "embedding_model": { "type": "string" },
+          "embedded_count": { "type": "integer", "minimum": 0 },
+          "reused_count": { "type": "integer", "minimum": 0 },
+          "tokens": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["embeddings_uri", "embedding_model", "document_version_id"] }]
+    },
+
+    "DocIndexed": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.indexed" },
+          "index": { "type": "string" },
+          "version_seq": { "type": "integer", "minimum": 1 },
+          "chunks_written": { "type": "integer", "minimum": 0 },
+          "chunks_deleted": { "type": "integer", "minimum": 0 },
+          "index_generation": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["index", "version_seq", "document_version_id"] }]
+    },
+
+    "DocDeleted": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "doc.deleted" },
+          "deletion_id": { "$ref": "#/$defs/uuid" },
+          "scope": { "enum": ["document", "version"] }
+        },
+        "required": ["deletion_id", "scope"] }]
+    },
+
+    "AclChanged": {
+      "allOf": [{ "$ref": "#/$defs/Envelope" }, {
+        "properties": {
+          "event_type": { "const": "acl.changed" },
+          "acl_principals": { "type": "array", "items": { "type": "string" } },
+          "acl_deny_principals": { "type": "array", "items": { "type": "string" } },
+          "classification": { "type": "string" },
+          "is_revocation": { "type": "boolean", "description": "Revocations take the priority fast path (p95 <= 60 s)" }
+        },
+        "required": ["acl_principals", "is_revocation"] }]
+    }
+  }
+}

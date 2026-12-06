@@ -1,0 +1,13 @@
+{
+  "description": "Reciprocal rank fusion of BM25 and k-NN legs; rank_constant tuned on the eval set",
+  "phase_results_processors": [
+    {
+      "score-ranker-processor": {
+        "combination": {
+          "technique": "rrf",
+          "rank_constant": 60
+        }
+      }
+    }
+  ]
+}

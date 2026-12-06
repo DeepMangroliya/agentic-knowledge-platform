@@ -1,0 +1,5 @@
+msa, master services agreement
+nda, non-disclosure agreement, confidentiality agreement
+sow, statement of work
+lol, limitation of liability
+indemnify, indemnification, hold harmless

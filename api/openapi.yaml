@@ -1,0 +1,566 @@
+openapi: 3.1.0
+info:
+  title: Agentic Knowledge Platform API
+  version: 1.0.0-draft
+  description: |
+    Public API for document ingestion, retrieval, quick answers, and durable research workflows.
+
+    Conventions
+    - Authentication: OAuth 2.0 bearer JWT issued by the tenant's IdP and federated by the platform. The tenant is taken from the token, never from the request body or path.
+    - Idempotency: every POST that creates something accepts `Idempotency-Key`. A replay within 24 h returns the original response.
+    - Errors: RFC 9457 `application/problem+json`.
+    - Pagination: opaque `cursor`. `limit` is at most 200.
+    - Streaming: Server-Sent Events, resumable with `Last-Event-ID`.
+servers:
+  - url: https://api.akp.example
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Documents
+  - name: Retrieval
+  - name: Answers
+  - name: Research
+  - name: Citations
+
+paths:
+  /v1/documents:
+    post:
+      tags: [Documents]
+      summary: Register a document and get a presigned upload URL
+      operationId: createDocument
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDocumentRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateDocumentResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [Documents]
+      summary: List documents visible to the caller
+      operationId: listDocuments
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: matter_id, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/IngestionState' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Document' } }
+                  next_cursor: { type: [string, 'null'] }
+
+  /v1/documents/batches:
+    post:
+      tags: [Documents]
+      summary: Register a batch (up to 10,000 documents); large batches are routed to the bulk lane
+      operationId: createBatch
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documents]
+              properties:
+                documents:
+                  type: array
+                  maxItems: 10000
+                  items: { $ref: '#/components/schemas/CreateDocumentRequest' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch_id, lane, uploads]
+                properties:
+                  batch_id: { type: string, format: uuid }
+                  lane: { type: string, enum: [interactive, bulk] }
+                  uploads: { type: array, items: { $ref: '#/components/schemas/CreateDocumentResponse' } }
+
+  /v1/documents/{document_id}:
+    parameters: [ { $ref: '#/components/parameters/DocumentId' } ]
+    get:
+      tags: [Documents]
+      summary: Get a document with its current version and ingestion status
+      operationId: getDocument
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Documents]
+      summary: Delete a document from every store (asynchronous, certified)
+      operationId: deleteDocument
+      responses:
+        '202':
+          description: Deletion started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletion_id, status]
+                properties:
+                  deletion_id: { type: string, format: uuid }
+                  status: { type: string, enum: [pending, running, completed] }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/documents/{document_id}/versions:
+    parameters: [ { $ref: '#/components/parameters/DocumentId' } ]
+    get:
+      tags: [Documents]
+      summary: List versions of a document
+      operationId: listVersions
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/DocumentVersion' } }
+
+  /v1/search:
+    post:
+      tags: [Retrieval]
+      summary: Hybrid retrieval returning evidence with provenance (no generation)
+      operationId: search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceSet' }
+        '400': { $ref: '#/components/responses/Problem' }
+
+  /v1/answers:
+    post:
+      tags: [Answers]
+      summary: Quick cited answer. Streams when `Accept` is `text/event-stream`
+      operationId: createAnswer
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerRequest' }
+      responses:
+        '200':
+          description: Completed answer (non-streaming) or SSE stream
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Answer' }
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  Events: `retrieval.completed` (EvidenceSet summary), `answer.delta` ({text}),
+                  `answer.citation` ({evidence_id, ...}), `answer.completed` (Answer), `error` (Problem).
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /v1/research:
+    post:
+      tags: [Research]
+      summary: Start a durable multi-step research workflow
+      operationId: startResearch
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResearchRequest' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowHandle' }
+
+  /v1/research/{workflow_id}:
+    parameters: [ { $ref: '#/components/parameters/WorkflowId' } ]
+    get:
+      tags: [Research]
+      summary: Workflow status, plan, progress, cost, and result when completed
+      operationId: getResearch
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowRun' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/research/{workflow_id}/events:
+    parameters:
+      - { $ref: '#/components/parameters/WorkflowId' }
+      - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+    get:
+      tags: [Research]
+      summary: Server-Sent Events progress stream (resumable)
+      operationId: streamResearchEvents
+      responses:
+        '200':
+          description: SSE stream of ProgressEvent objects
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /v1/research/{workflow_id}/approval:
+    parameters: [ { $ref: '#/components/parameters/WorkflowId' } ]
+    post:
+      tags: [Research]
+      summary: Approve or reject a workflow waiting for approval
+      operationId: decideApproval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+                comment: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowRun' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/research/{workflow_id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/WorkflowId' } ]
+    post:
+      tags: [Research]
+      summary: Request cancellation; partial results are kept
+      operationId: cancelResearch
+      responses:
+        '202': { description: Cancellation requested }
+
+  /v1/citations/{workflow_id}/{evidence_id}:
+    parameters:
+      - { $ref: '#/components/parameters/WorkflowId' }
+      - { name: evidence_id, in: path, required: true, schema: { type: string, pattern: '^E[0-9]+$' } }
+    get:
+      tags: [Citations]
+      summary: Resolve a citation to document, version, page, and span. Re-checks ACL at read time
+      operationId: resolveCitation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolvedCitation' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 128 }
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WorkflowId:
+      name: workflow_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+        retry_after_s: { type: integer }
+
+    IngestionState:
+      type: string
+      enum: [pending_upload, received, normalized, parsing, parsed, chunked, embedded, indexed, noop, failed, deleted]
+
+    Acl:
+      type: object
+      description: Principals as IdP or DMS identifiers; resolved to platform principals by the control plane
+      properties:
+        allow: { type: array, items: { type: string }, maxItems: 1000 }
+        deny: { type: array, items: { type: string }, maxItems: 1000 }
+        classification: { type: string, enum: [public, internal, confidential, restricted], default: internal }
+
+    CreateDocumentRequest:
+      type: object
+      required: [filename, content_type, byte_size]
+      properties:
+        filename: { type: string, maxLength: 512 }
+        content_type: { type: string }
+        byte_size: { type: integer, minimum: 1, maximum: 2147483648 }
+        content_sha256: { type: string, pattern: '^[0-9a-f]{64}$', description: Optional; enables early no-op detection }
+        source_ref: { type: string, description: Stable id in the client system; used for versioning }
+        matter_id: { type: string }
+        doc_type: { type: string }
+        title: { type: string }
+        metadata: { type: object, additionalProperties: true }
+        acl: { $ref: '#/components/schemas/Acl' }
+
+    CreateDocumentResponse:
+      type: object
+      required: [document_id, upload]
+      properties:
+        document_id: { type: string, format: uuid }
+        upload:
+          type: object
+          required: [url, method, expires_at]
+          properties:
+            url: { type: string, format: uri }
+            method: { type: string, enum: [PUT] }
+            headers: { type: object, additionalProperties: { type: string } }
+            expires_at: { type: string, format: date-time }
+
+    DocumentVersion:
+      type: object
+      required: [document_version_id, version_seq, content_sha256, created_at]
+      properties:
+        document_version_id: { type: string, format: uuid }
+        version_seq: { type: integer }
+        content_sha256: { type: string }
+        page_count: { type: [integer, 'null'] }
+        created_at: { type: string, format: date-time }
+        valid_to: { type: [string, 'null'], format: date-time }
+
+    Document:
+      type: object
+      required: [document_id, corpus, status, ingestion]
+      properties:
+        document_id: { type: string, format: uuid }
+        corpus: { type: string, enum: [shared, tenant] }
+        title: { type: [string, 'null'] }
+        doc_type: { type: [string, 'null'] }
+        matter_id: { type: [string, 'null'] }
+        status: { type: string, enum: [active, deleting, deleted, legal_hold] }
+        current_version: { $ref: '#/components/schemas/DocumentVersion' }
+        ingestion:
+          type: object
+          required: [state, updated_at]
+          properties:
+            state: { $ref: '#/components/schemas/IngestionState' }
+            lane: { type: string, enum: [interactive, bulk] }
+            error_class: { type: [string, 'null'] }
+            error_detail: { type: [string, 'null'] }
+            updated_at: { type: string, format: date-time }
+
+    StructuredFilters:
+      type: object
+      properties:
+        document_ids: { type: array, items: { type: string, format: uuid }, maxItems: 1000 }
+        matter_ids: { type: array, items: { type: string } }
+        doc_types: { type: array, items: { type: string } }
+        jurisdictions: { type: array, items: { type: string } }
+        collections: { type: array, items: { type: string } }
+        date_from: { type: string, format: date }
+        date_to: { type: string, format: date }
+
+    SearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 4000 }
+        mode: { type: string, enum: [quick, find_documents, document_scoped], default: quick }
+        corpora: { type: array, items: { type: string, enum: [shared, tenant] }, default: [shared, tenant] }
+        filters: { $ref: '#/components/schemas/StructuredFilters' }
+        as_of: { type: string, format: date }
+        top_k: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+    EvidenceItem:
+      type: object
+      required: [evidence_id, chunk_id, document_id, document_version_id, corpus, page_start, page_end, char_span, text]
+      properties:
+        evidence_id: { type: string, pattern: '^E[0-9]+$' }
+        chunk_id: { type: string }
+        document_id: { type: string, format: uuid }
+        document_version_id: { type: string, format: uuid }
+        corpus: { type: string, enum: [shared, tenant] }
+        title: { type: string }
+        section_path: { type: string }
+        page_start: { type: integer }
+        page_end: { type: integer }
+        char_span: { type: array, items: { type: integer }, minItems: 2, maxItems: 2 }
+        text: { type: string }
+        relevance: { type: number, minimum: 0, maximum: 1, description: Calibrated rerank probability }
+
+    EvidenceSet:
+      type: object
+      required: [items, coverage]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/EvidenceItem' } }
+        coverage: { type: string, enum: [complete, partial] }
+        timings_ms: { type: object, additionalProperties: { type: number } }
+
+    AnswerRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 8000 }
+        conversation_id: { type: string, format: uuid }
+        corpora: { type: array, items: { type: string, enum: [shared, tenant] } }
+        filters: { $ref: '#/components/schemas/StructuredFilters' }
+        as_of: { type: string, format: date }
+
+    Claim:
+      type: object
+      required: [text, evidence_ids, verdict]
+      properties:
+        text: { type: string }
+        evidence_ids: { type: array, items: { type: string } }
+        verdict: { type: string, enum: [supported, partially_supported, unsupported, contradicted, not_checked] }
+
+    Answer:
+      type: object
+      required: [answer_markdown, claims, evidence, verification]
+      properties:
+        answer_markdown: { type: string, description: 'Markdown with inline citation markers like [E3]' }
+        claims: { type: array, items: { $ref: '#/components/schemas/Claim' } }
+        conflicts: { type: array, items: { type: object, properties: { description: { type: string }, evidence_ids: { type: array, items: { type: string } } } } }
+        evidence: { type: array, items: { $ref: '#/components/schemas/EvidenceItem' } }
+        verification:
+          type: object
+          required: [claims_total, claims_supported]
+          properties:
+            claims_total: { type: integer }
+            claims_supported: { type: integer }
+            claims_flagged: { type: integer }
+        usage: { $ref: '#/components/schemas/Usage' }
+
+    Usage:
+      type: object
+      properties:
+        cost_usd: { type: number }
+        tokens:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              input: { type: integer }
+              cached_input: { type: integer }
+              output: { type: integer }
+
+    ResearchRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 16000 }
+        scope:
+          type: object
+          properties:
+            corpora: { type: array, items: { type: string, enum: [shared, tenant] } }
+            filters: { $ref: '#/components/schemas/StructuredFilters' }
+            as_of: { type: string, format: date }
+        kind: { type: string, enum: [research, document_analysis, compare, bulk_review], default: research }
+        specialist: { type: string, description: 'Optional specialist hint, e.g. contract_review.v1' }
+        max_cost_usd: { type: number, minimum: 0, description: Lower than the tenant budget only }
+
+    WorkflowHandle:
+      type: object
+      required: [workflow_id, status, events_url]
+      properties:
+        workflow_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/WorkflowStatus' }
+        events_url: { type: string }
+
+    WorkflowStatus:
+      type: string
+      enum: [queued, running, awaiting_approval, completed, failed, cancelled, rejected]
+
+    WorkflowRun:
+      type: object
+      required: [workflow_id, kind, status, started_at]
+      properties:
+        workflow_id: { type: string, format: uuid }
+        kind: { type: string }
+        status: { $ref: '#/components/schemas/WorkflowStatus' }
+        plan:
+          type: object
+          properties:
+            tasks:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  specialist: { type: string }
+                  depends_on: { type: array, items: { type: string } }
+                  status: { type: string }
+        approval:
+          type: [object, 'null']
+          properties:
+            reason: { type: string }
+            estimated_cost_usd: { type: number }
+            estimated_documents: { type: integer }
+        result: { $ref: '#/components/schemas/Answer' }
+        usage: { $ref: '#/components/schemas/Usage' }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+
+    ResolvedCitation:
+      type: object
+      required: [evidence_id, document_id, document_version_id, page_start, char_span, is_current_version]
+      properties:
+        evidence_id: { type: string }
+        document_id: { type: string, format: uuid }
+        document_version_id: { type: string, format: uuid }
+        title: { type: string }
+        page_start: { type: integer }
+        page_end: { type: integer }
+        char_span: { type: array, items: { type: integer }, minItems: 2, maxItems: 2 }
+        quote: { type: string }
+        is_current_version: { type: boolean, description: False if the document changed after the answer was produced }
+        viewer_url: { type: string, format: uri, description: Short-lived link that opens the document at the page and highlights the span }
