@@ -2,6 +2,12 @@ version = 1
 revision = 5
 requires-python = "==3.12.*"
 
+[manifest]
+members = [
+    "akp",
+    "akp-core",
+]
+
 [[package]]
 name = "akp"
 version = "0.1.0"
@@ -9,6 +15,7 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "akp-core" },
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -19,11 +26,17 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "akp-core", editable = "packages/akp_core" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
+
+[[package]]
+name = "akp-core"
+version = "0.1.0"
+source = { editable = "packages/akp_core" }
 
 [[package]]
 name = "ast-serialize"

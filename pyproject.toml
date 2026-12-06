@@ -6,10 +6,17 @@ requires-python = ">=3.12, <3.13"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*, services/*"]
+members = [
+    "packages/*, services/*",
+    "packages/akp_core",
+]
+
+[tool.uv.sources]
+akp-core = { workspace = true }
 
 [dependency-groups]
 dev = [
+    "akp-core",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
