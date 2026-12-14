@@ -131,6 +131,21 @@ Example decomposition:
 - Use small standalone exercises before applying a concept in the main project, where it helps.
 - Several valid approaches? Teach the simplest correct one first, then production alternatives.
 
+### 5.1 Flashcards at every checkpoint (user request, 2026-12-13)
+
+When a review checkpoint closes (A, B, …) or a pipeline completes, write a flashcard deck in
+`docs/guides/phase-<n>/flashcards/<pipeline>-checkpoint-<X>.md`.
+- Start with a "What's done so far" table (steps, what was done, commits).
+- Q&A cards in collapsible `<details>` blocks, grouped by topic. Cover what was built *since the previous deck*,
+  plus the commands, the reasons, and interview-style questions.
+- Mark with ⚠️ every card about something the user got wrong or hasn't demonstrated yet. Carry ⚠️ cards forward
+  into the next deck until the user has demonstrated them.
+- Also render PNG cards: **one image per card with the question and its answer together** (no question-only images), plus a cover,
+  and one combined PDF of all cards (one card per page, so arrow keys / scrolling move card to card),
+  into `~/Downloads/AKP Flashcards/<Phase x.y - Checkpoint X>/` with `~/Downloads/AKP Flashcards/.render.py`.
+  Readable and decent is enough; no visual polish.
+- Only facts from work actually done. No implementation code (commands and config key names are fine).
+
 ---
 
 ## 6. Code review process

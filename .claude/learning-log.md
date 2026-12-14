@@ -9,7 +9,7 @@ or completed, a decision is made, or the user demonstrates a concept.
 |---|---|---|---|---|
 | Design | §1–12 system design package | `docs/design/`, `docs/adr/` | Done (Cowork session) | — |
 | Phase 1: Foundation | Decomposed into 16 pipelines (Parts A/B/C) | `docs/guides/phase-1/00-phase-1-overview.md` | In progress | — |
-| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Steps 1–3 done (2026-12-06); starting Step 4 | — |
+| Phase 1 | 1.1 Dev environment and project setup | `docs/guides/phase-1/01-dev-environment-and-project-setup.md` | In progress: Steps 1–5 done, **checkpoint A closed** (2026-12-06); next Step 6 | — |
 | Phase 1 | 1.2 Application structure and configuration | not written yet | Pending | — |
 
 ## Current focus
@@ -117,3 +117,12 @@ None yet.
 ## Assessment and mock interview history
 
 None yet.
+- 2026-12-06: **Checkpoint A closed** with commit 9ba0bd1 `docs: correct akp-core description`. The commit also included
+  `.claude/learning-log.md`, which had been staged earlier without the user noticing. Taught `git diff --staged` before committing.
+- 2026-12-13: the user asked for flashcards at every checkpoint (now `purpose.md` §5.1). Wrote the first deck:
+  `docs/guides/phase-1/flashcards/1.1-checkpoint-A.md` (Steps 1–5; ⚠️ cards: Q1, Q2, Q3, library vs deployable,
+  `package = false` placement, members string, rename-test meaning, staged-files commit). Deck is under `docs/guides/`, so git ignores it.
+- 2026-12-14: the user wants the repo on GitHub to work from a second PC. Decision: **private repo for now, public later**.
+  `docs/guides/` (guides and flashcard decks) stays git-ignored so it never enters history; the flashcard PNG/PDF stay in
+  `~/Downloads/AKP Flashcards/`. Gave the push steps (SSH remote, push `main` + `p1.1-dev-environment`) for the user to run.
+  `tests/` (Step 6, in progress) is untracked and wasn't part of the push.
